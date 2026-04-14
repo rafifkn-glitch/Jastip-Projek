@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Jastip Manager</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: Arial;
+      background: #8B0000;
+      padding: 10px;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 15px;
+    }
+
+    .logo {
+      width: 150px;
+      border-radius: 10px;
+    }
+
+    .card {
+      background: white;
+      padding: 15px;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+      margin-bottom: 15px;
+    }
+
+    h2 { color: #8B0000; }
+
+    input, select {
+      width: 100%;
+      padding: 10px;
+      margin: 6px 0;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+    }
+
+    .button-group {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .button-left {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      padding: 10px 15px;
+      border: none;
+      background: #8B0000;
+      color: white;
+      cursor: pointer;
+      border-radius: 8px;
+      font-weight: bold;
+      min-width: 120px;
+    }
+
+    button:hover { background: #c0392b; }
+
+    .export { background: #2d3436; }
+
+    .delete { background: #e74c3c; }
+
+    .delete-all {
+      background: #7f1d1d;
+    }
+
+    .delete-all:hover {
+      background: #b91c1c;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 10px;
+      background: white;
+      font-size: 12px;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    th, td {
+      border: 1px solid #eee;
+      padding: 8px;
+    }
+
+    th {
+      background: #8B0000;
+      color: white;
+    }
+    tr:nth-child(even) {
+    background-color: #fff5f5;
+    }
+
+    tr:hover {
+      background-color: #ffe3e3;
+    }
+
+    th {
+      background: #7a0000;
+      color: white;
+      font-weight: bold;
+    }
+
+    td {
+      border: 1px solid #f1f1f1;
+    }
+
+    table {
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    tr:nth-child(odd) {
+    background-color: #ffecec;
+    } 
+
+  </style>
+</head>
+
+<body>
+
+<div class="header">
+  <img src="image.png" class="logo">
+</div>
+
+<div class="card">
+<h2>Jastip Manager</h2>
+
+<input type="text" id="nama" placeholder="Nama">
+
+<select id="payment">
+  <option value="">Pilih Payment</option>
+  <option>BCA</option>
+  <option>SPay</option>
+  <option>Gopay</option>
+</select>
+
+<h3>Item</h3>
+<div id="itemList">
+  <div>
+    <input type="text" class="item" placeholder="Nama Barang">
+    <input type="number" class="price" placeholder="Harga">
+  </div>
+</div>
+
+<div class="button-group">
+  <div class="button-left">
+    <button onclick="tambahItem()">+ Tambah Barang</button>
+    <button onclick="tambahData()">Tambah Order</button>
+  </div>
+
+  <div class="button-left">
+    <button class="delete-all" onclick="hapusSemua()">🗑️ Hapus Semua</button>
+    <button class="export" onclick="exportPribadi()">📥 Pribadi</button>
+    <button class="export" onclick="exportCustomer()">📥 Customer</button>
+  </div>
+</div>
+
+</div>
+
+<div class="card">
+<h3>📊 Rekap Payment</h3>
+<p id="rekap"></p>
+</div>
+
+<div class="card">
+<table id="tabel"></table>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<script>
+let dataList = JSON.parse(localStorage.getItem("dataJastip")) || [];
+let editIndex = -1;
+
+function rupiah(angka) {
+  return "Rp " + angka.toLocaleString("id-ID");
+}
+
+function formatTanggal() {
+  let d = new Date();
+  return d.toLocaleDateString("id-ID");
+}
+
+function tambahItem() {
+  let div = document.createElement("div");
+  div.innerHTML = `
+    <input type="text" class="item" placeholder="Nama Barang">
+    <input type="number" class="price" placeholder="Harga">
+  `;
+  document.getElementById("itemList").appendChild(div);
+}
+
+function hitungFee(harga) {
+  if (harga <= 20000) return 3000;
+  else if (harga <= 50000) return 5000;
+  else if (harga <= 150000) return 10000;
+  else if (harga <= 250000) return 15000;
+  else if (harga <= 300000) return 20000;
+  else if (harga <= 399000) return 25000;
+  else if (harga <= 699000) return 30000;
+  else return 40000;
+}
+
+function hitungNominalCO(totalFee) {
+  let tambahan =
+    (totalFee * 0.095) +
+    (totalFee * 0.135) +
+    1250 +
+    2000;
+
+  return Math.round(totalFee + tambahan);
+}
+
+function tambahData() {
+  let nama = document.getElementById("nama").value;
+  let payment = document.getElementById("payment").value;
+
+  if (!nama || !payment) {
+    alert("Isi nama dan pilih payment!");
+    return;
+  }
+
+  let items = document.querySelectorAll(".item");
+  let prices = document.querySelectorAll(".price");
+
+  let listItem = [];
+  let totalPrice = 0;
+  let totalFee = 0;
+
+  for (let i = 0; i < items.length; i++) {
+    let namaItem = items[i].value;
+    let harga = parseInt(prices[i].value) || 0;
+
+    if (namaItem) {
+      let feeItem = hitungFee(harga);
+      listItem.push(`${namaItem} (${rupiah(harga)})`);
+      totalPrice += harga;
+      totalFee += feeItem;
+    }
+  }
+
+  let tanggal = formatTanggal();
+
+  if (editIndex === -1) {
+    dataList.push({ tanggal, nama, payment, items: listItem, totalPrice, totalFee });
+  } else {
+    dataList[editIndex] = { tanggal, nama, payment, items: listItem, totalPrice, totalFee };
+    editIndex = -1;
+  }
+
+  localStorage.setItem("dataJastip", JSON.stringify(dataList));
+
+  tampilkanData();
+  resetForm();
+}
+
+function editData(index) {
+  let d = dataList[index];
+
+  document.getElementById("nama").value = d.nama;
+  document.getElementById("payment").value = d.payment;
+
+  let itemList = document.getElementById("itemList");
+  itemList.innerHTML = "";
+
+  d.items.forEach(itemText => {
+    let match = itemText.match(/(.*)\(Rp ([\d\.]+)/);
+    let namaItem = match ? match[1].trim() : itemText;
+    let harga = match ? match[2].replace(/\./g, "") : 0;
+
+    let div = document.createElement("div");
+    div.innerHTML = `
+      <input type="text" class="item" value="${namaItem}">
+      <input type="number" class="price" value="${harga}">
+    `;
+    itemList.appendChild(div);
+  });
+
+  editIndex = index;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function hapusData(index) {
+  if (confirm("Hapus data ini?")) {
+    dataList.splice(index, 1);
+    localStorage.setItem("dataJastip", JSON.stringify(dataList));
+    tampilkanData();
+  }
+}
+
+function hapusSemua() {
+  if (confirm("Yakin mau hapus SEMUA data?")) {
+    dataList = [];
+    localStorage.removeItem("dataJastip");
+    tampilkanData();
+    alert("Semua data berhasil dihapus 🗑️");
+  }
+}
+
+function tampilkanData() {
+  let tabel = document.getElementById("tabel");
+
+  tabel.innerHTML = `
+    <tr>
+      <th>Tanggal</th>
+      <th>Nama</th>
+      <th>Payment</th>
+      <th>Items</th>
+      <th>Total Price</th>
+      <th>Total Fee</th>
+      <th>Total Bayar</th>
+      <th>Nominal CO</th>
+      <th>Aksi</th>
+    </tr>
+  `;
+
+  let totalFeeJastip = 0;
+  let totalBCA = 0;
+  let totalSPay = 0;
+  let totalGopay = 0;
+
+  dataList.forEach((d, i) => {
+    let total = d.totalPrice + d.totalFee;
+    let nominalCO = hitungNominalCO(d.totalFee);
+
+    totalFeeJastip += d.totalFee;
+
+    if (d.payment === "BCA") totalBCA += d.totalPrice;
+    if (d.payment === "SPay") totalSPay += d.totalPrice;
+    if (d.payment === "Gopay") totalGopay += d.totalPrice;
+
+    let row = tabel.insertRow();
+
+    row.insertCell(0).innerHTML = d.tanggal;
+    row.insertCell(1).innerHTML = d.nama;
+    row.insertCell(2).innerHTML = d.payment;
+    row.insertCell(3).innerHTML = d.items.join("<br>");
+    row.insertCell(4).innerHTML = rupiah(d.totalPrice);
+    row.insertCell(5).innerHTML = rupiah(d.totalFee);
+    row.insertCell(6).innerHTML = rupiah(total);
+    row.insertCell(7).innerHTML = rupiah(nominalCO);
+    row.insertCell(8).innerHTML = `
+      <button onclick="editData(${i})">Edit</button>
+      <button class="delete" onclick="hapusData(${i})">Hapus</button>
+    `;
+  });
+
+  let totalSemua = totalBCA + totalSPay + totalGopay;
+
+  document.getElementById("rekap").innerHTML = `
+    💰 <b>Total Fee Jastip:</b> ${rupiah(totalFeeJastip)} <br><br>
+    🏦 BCA: ${rupiah(totalBCA)} <br>
+    💳 SPay: ${rupiah(totalSPay)} <br>
+    📱 Gopay: ${rupiah(totalGopay)} <br><br>
+    🔥 <b>TOTAL: ${rupiah(totalSemua)}</b>
+  `;
+}
+
+function formatRupiahCSV(angka) {
+  return "Rp " + angka.toLocaleString("id-ID");
+}
+
+function exportCSV() {
+  let csv = "Tanggal,Nama,Payment,Items,Total Price,Total Fee,Total Bayar,Nominal CO\n";
+
+  dataList.forEach(d => {
+    let total = d.totalPrice + d.totalFee;
+    let nominalCO = hitungNominalCO(d.totalFee);
+
+    csv += `${d.tanggal},${d.nama},${d.payment},"${d.items.join(" | ")}",${formatRupiahCSV(d.totalPrice)},${formatRupiahCSV(d.totalFee)},${formatRupiahCSV(total)},${formatRupiahCSV(nominalCO)}\n`;
+  });
+
+  let blob = new Blob([csv], { type: "text/csv" });
+  let url = window.URL.createObjectURL(blob);
+
+  let a = document.createElement("a");
+  a.href = url;
+  a.download = "data_jastip.csv";
+  a.click();
+}
+
+function exportPribadi() {
+  let csv = "Tanggal,Nama,Payment,Items,Total Price,Total Fee,Total Bayar,Nominal CO\n";
+
+  dataList.forEach(d => {
+    let total = d.totalPrice + d.totalFee;
+    let nominalCO = hitungNominalCO(d.totalFee);
+
+    csv += `${d.tanggal},${d.nama},${d.payment},"${d.items.join(" | ")}",
+    ${rupiah(d.totalPrice)},${rupiah(d.totalFee)},${rupiah(total)},${rupiah(nominalCO)}\n`;
+  });
+
+  downloadCSV(csv, "data_pribadi.csv");
+}
+
+function exportCustomer() {
+
+let data = [
+  ["NO", "NAMA", "ITEM", "PRICE", "FEE", "CO", "DONE", "NOTES"]
+];
+
+let no = 1;
+
+dataList.forEach((d) => {
+
+  d.items.forEach((itemText, index) => {
+
+    // Ambil nama item & harga dari text
+    let match = itemText.match(/(.*)\(Rp ([\d\.]+)/);
+
+    let namaItem = match ? match[1].trim() : itemText;
+    let harga = match ? parseInt(match[2].replace(/\./g, "")) : 0;
+
+    let feeItem = hitungFee(harga);
+
+    data.push([
+      index === 0 ? no : "",        // NO hanya di baris pertama
+      index === 0 ? d.nama : "",   // Nama hanya di baris pertama
+      namaItem,
+      harga,
+      feeItem,
+      "", "", ""
+    ]);
+
+  });
+
+  no++;
+});
+
+let ws = XLSX.utils.aoa_to_sheet(data);
+
+/* FORMAT RUPIAH */
+for (let i = 2; i <= data.length; i++) {
+  if (ws[`D${i}`]) ws[`D${i}`].z = '"Rp" #,##0';
+  if (ws[`E${i}`]) ws[`E${i}`].z = '"Rp" #,##0';
+}
+
+/* DROPDOWN CO */
+ws["!dataValidation"] = [];
+for (let i = 2; i <= data.length; i++) {
+  ws["!dataValidation"].push({
+    type: "list",
+    allowBlank: true,
+    sqref: `F${i}`,
+    formulas: ['"Shopee,Instan,Manual"']
+  });
+}
+
+let wb = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb, ws, "Customer");
+
+XLSX.writeFile(wb, "Customer_Report.xlsx");
+}
+
+function downloadCSV(data, filename) {
+  let blob = new Blob([data], { type: "text/csv" });
+  let url = window.URL.createObjectURL(blob);
+
+  let a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+}
+
+function resetForm() {
+  document.getElementById("nama").value = "";
+  document.getElementById("payment").value = "";
+  document.getElementById("itemList").innerHTML = `
+    <div>
+      <input type="text" class="item" placeholder="Nama Barang">
+      <input type="number" class="price" placeholder="Harga">
+    </div>
+  `;
+}
+
+tampilkanData();
+</script>
+
+</body>
+</html>
